@@ -1,0 +1,81 @@
+name: "mcpfuzz"
+description: "Detection-first fuzzing of an MCP server; emits SARIF for code scanning."
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  server-command:
+    description: "Command that launches the MCP server (e.g. 'python server.py')."
+    required: true
+  format:
+    description: "markdown | json | sarif"
+    required: false
+    default: "sarif"
+  output:
+    description: "Path to write the report to."
+    required: false
+    default: "mcpfuzz.sarif"
+  bug-class:
+    description: "Optional single bug class to limit to."
+    required: false
+    default: ""
+  sandbox:
+    description: "Run the server inside the hardened Docker sandbox."
+    required: false
+    default: "false"
+  image:
+    description: "Sandbox image tag (built from this action's Dockerfile)."
+    required: false
+    default: "mcpfuzz-sandbox:latest"
+  python-version:
+    description: "Python used to run mcpfuzz itself."
+    required: false
+    default: "3.12"
+  fail-on-findings:
+    description: "Fail the step when findings exist."
+    required: false
+    default: "true"
+
+outputs:
+  report:
+    description: "Path to the written report."
+    value: ${{ inputs.output }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install mcpfuzz
+      shell: bash
+      run: pip install "${{ github.action_path }}"
+
+    - name: Build sandbox image
+      if: ${{ inputs.sandbox == 'true' }}
+      shell: bash
+      run: docker build -t "${{ inputs.image }}" "${{ github.action_path }}"
+
+    - name: Fuzz
+      shell: bash
+      run: |
+        set -o pipefail
+        args=(--format "${{ inputs.format }}" --output "${{ inputs.output }}")
+        if [ -n "${{ inputs.bug-class }}" ]; then
+          args+=(--bug-class "${{ inputs.bug-class }}")
+        fi
+        if [ "${{ inputs.sandbox }}" = "true" ]; then
+          args+=(--sandbox --image "${{ inputs.image }}")
+        fi
+        set +e
+        python -m mcpfuzz "${args[@]}" -- ${{ inputs.server-command }}
+        code=$?
+        set -e
+        echo "mcpfuzz exit code: $code"
+        if [ "$code" = "1" ] && [ "${{ inputs.fail-on-findings }}" != "true" ]; then
+          code=0
+        fi
+        exit $code
