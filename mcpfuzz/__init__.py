@@ -1,9 +1,11 @@
-"""mcpfuzz — a detection-first fuzzer for MCP servers.
+"""mcpfuzz - a detection-first fuzzer for MCP servers.
 
 Unlike response-grepping scanners, mcpfuzz confirms a finding only when an
-out-of-band *side effect* fires: a canary file read/written outside the jail,
-a child process it told the server to spawn, or an outbound connection to a
-local listener it controls. That keeps false positives near zero.
+out-of-band *side effect* fires: a marker file the injected command writes, a
+canary secret read from outside the jail, a file written outside it, or an
+outbound request to a listener it controls. That keeps false positives near
+zero. It drives stdio or Streamable-HTTP servers, and can run a stdio server
+inside a hardened Docker sandbox.
 """
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"

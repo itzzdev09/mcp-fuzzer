@@ -1,0 +1,9 @@
+# Note: this fuzzes a running server, so it is heavier than a lint. Most teams
+# run mcpfuzz in CI (see action.yml) rather than on every commit. Provided for
+# completeness; set `server-command` by wrapping it in your own hook if needed.
+- id: mcpfuzz
+  name: mcpfuzz (detection-first MCP fuzzing)
+  entry: mcpfuzz
+  language: python
+  pass_filenames: false
+  stages: [manual]

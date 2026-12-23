@@ -1,13 +1,18 @@
 name: "mcpfuzz"
-description: "Detection-first fuzzing of an MCP server; emits SARIF for code scanning."
+description: "Detection-first fuzzing of an MCP server; confirms bugs by side effect and emits SARIF."
 branding:
   icon: "shield"
   color: "red"
 
 inputs:
   server-command:
-    description: "Command that launches the MCP server (e.g. 'python server.py')."
-    required: true
+    description: "Command that launches a stdio MCP server (e.g. 'python server.py')."
+    required: false
+    default: ""
+  url:
+    description: "Streamable HTTP endpoint to fuzz instead of a stdio command."
+    required: false
+    default: ""
   format:
     description: "markdown | json | sarif"
     required: false
@@ -20,8 +25,16 @@ inputs:
     description: "Optional single bug class to limit to."
     required: false
     default: ""
+  timeout:
+    description: "Seconds to wait for a single tool call."
+    required: false
+    default: "10"
+  startup-timeout:
+    description: "Seconds to wait for the initialize handshake (cold sandboxes need more)."
+    required: false
+    default: "60"
   sandbox:
-    description: "Run the server inside the hardened Docker sandbox."
+    description: "Run a stdio server inside the hardened Docker sandbox."
     required: false
     default: "false"
   image:
@@ -52,30 +65,50 @@ runs:
 
     - name: Install mcpfuzz
       shell: bash
-      run: pip install "${{ github.action_path }}"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: pip install --quiet "$ACTION_PATH"
 
     - name: Build sandbox image
       if: ${{ inputs.sandbox == 'true' }}
       shell: bash
-      run: docker build -t "${{ inputs.image }}" "${{ github.action_path }}"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        IMAGE: ${{ inputs.image }}
+      run: docker build -t "$IMAGE" "$ACTION_PATH"
 
+    # Inputs go through the environment, never into the script text, so a
+    # crafted value cannot inject shell commands.
     - name: Fuzz
       shell: bash
+      env:
+        SERVER_COMMAND: ${{ inputs.server-command }}
+        URL: ${{ inputs.url }}
+        FORMAT: ${{ inputs.format }}
+        OUTPUT: ${{ inputs.output }}
+        BUG_CLASS: ${{ inputs.bug-class }}
+        TIMEOUT: ${{ inputs.timeout }}
+        STARTUP_TIMEOUT: ${{ inputs.startup-timeout }}
+        SANDBOX: ${{ inputs.sandbox }}
+        IMAGE: ${{ inputs.image }}
+        FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
       run: |
-        set -o pipefail
-        args=(--format "${{ inputs.format }}" --output "${{ inputs.output }}")
-        if [ -n "${{ inputs.bug-class }}" ]; then
-          args+=(--bug-class "${{ inputs.bug-class }}")
-        fi
-        if [ "${{ inputs.sandbox }}" = "true" ]; then
-          args+=(--sandbox --image "${{ inputs.image }}")
-        fi
+        args=(--format "$FORMAT" --output "$OUTPUT"
+              --timeout "$TIMEOUT" --startup-timeout "$STARTUP_TIMEOUT")
+        [ -n "$BUG_CLASS" ] && args+=(--bug-class "$BUG_CLASS")
+        [ "$SANDBOX" = "true" ] && args+=(--sandbox --image "$IMAGE")
+
         set +e
-        python -m mcpfuzz "${args[@]}" -- ${{ inputs.server-command }}
+        if [ -n "$URL" ]; then
+          python -m mcpfuzz "${args[@]}" --url "$URL"
+        else
+          read -ra cmd <<< "$SERVER_COMMAND"
+          python -m mcpfuzz "${args[@]}" -- "${cmd[@]}"
+        fi
         code=$?
         set -e
         echo "mcpfuzz exit code: $code"
-        if [ "$code" = "1" ] && [ "${{ inputs.fail-on-findings }}" != "true" ]; then
+        if [ "$code" = "1" ] && [ "$FAIL_ON_FINDINGS" != "true" ]; then
           code=0
         fi
-        exit $code
+        exit "$code"

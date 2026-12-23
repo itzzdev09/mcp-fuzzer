@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from . import __version__
 from .probes import Finding
 
 _SEVERITY = {
@@ -14,10 +15,27 @@ _SEVERITY = {
 }
 
 
-def as_markdown(findings: list[Finding], command: list[str]) -> str:
+_ORDER = {"command_injection": 0, "path_traversal_write": 1,
+          "path_traversal_read": 2, "ssrf": 3}
+
+
+def _ranked(findings: list[Finding]) -> list[Finding]:
+    return sorted(findings, key=lambda f: (_ORDER.get(f.bug_class, 9), f.tool, f.field))
+
+
+def as_markdown(findings: list[Finding], target: list[str]) -> str:
+    server = " ".join(target) if target else "(unknown)"
     if not findings:
-        return "# mcpfuzz\n\nNo side effects observed. No findings.\n"
-    out = ["# mcpfuzz findings", "", f"Server: `{' '.join(command)}`", ""]
+        return (f"# mcpfuzz\n\nServer: `{server}`\n\n"
+                "No out-of-band side effects fired. No findings.\n")
+    findings = _ranked(findings)
+    counts: dict[str, int] = {}
+    for f in findings:
+        counts[f.bug_class] = counts.get(f.bug_class, 0) + 1
+    summary = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in counts.items())
+    out = ["# mcpfuzz findings", "",
+           f"Server: `{server}`", "",
+           f"**{len(findings)} confirmed:** {summary}.", ""]
     for i, f in enumerate(findings, 1):
         _, cvss = _SEVERITY.get(f.bug_class, ("warning", 0.0))
         out += [
@@ -85,7 +103,8 @@ def as_sarif(findings: list[Finding]) -> str:
         "version": "2.1.0",
         "runs": [
             {
-                "tool": {"driver": {"name": "mcpfuzz", "version": "0.0.1",
+                "tool": {"driver": {"name": "mcpfuzz", "version": __version__,
+                                    "informationUri": "https://github.com/itzzdev09/mcp-fuzzer",
                                     "rules": list(rules.values())}},
                 "results": results,
             }

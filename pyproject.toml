@@ -4,14 +4,27 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mcpfuzz"
-version = "0.0.1"
-description = "Detection-first fuzzer for MCP servers (command injection, path traversal, SSRF)."
+version = "0.1.0"
+description = "Detection-first fuzzer for MCP servers: confirms command injection, path traversal and SSRF by out-of-band side effects, not response text."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "devve" }]
 keywords = ["mcp", "security", "fuzzer", "command-injection", "path-traversal", "ssrf"]
 dependencies = []
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+
+[project.urls]
+Homepage = "https://itzzdev09.github.io/mcp-fuzzer/"
+Source = "https://github.com/itzzdev09/mcp-fuzzer"
+Issues = "https://github.com/itzzdev09/mcp-fuzzer/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

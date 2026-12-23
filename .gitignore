@@ -22,3 +22,6 @@ run.json
 Thumbs.db
 .vscode/
 .idea/
+
+# Demo page: built from a real run by docs/build.py (in CI)
+docs/samples.json

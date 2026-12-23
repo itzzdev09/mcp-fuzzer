@@ -16,17 +16,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Fuzz the bundled vulnerable example. For a real server, point
-      # server-command at however you launch yours (and set sandbox: true).
+      # Fuzz the bundled vulnerable example inside the sandbox. For your own
+      # server, set server-command (and sandbox: true), or use url: for HTTP.
       - name: Run mcpfuzz
-        id: mcpfuzz
         uses: ./
         with:
           server-command: "python examples/vulnerable_server.py"
           format: sarif
           output: mcpfuzz.sarif
           sandbox: "true"
-          fail-on-findings: "false"   # example server is intentionally vulnerable
+          startup-timeout: "90"
+          fail-on-findings: "false"   # the example is intentionally vulnerable
 
       - name: Upload SARIF
         if: always()

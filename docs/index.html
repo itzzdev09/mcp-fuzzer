@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mcpfuzz: detection-first fuzzing for MCP servers</title>
+<meta name="description" content="A fuzzer for Model Context Protocol servers that confirms a bug only when a real side effect fires — not by matching response text. Walk through a recorded run.">
+<meta property="og:title" content="mcpfuzz">
+<meta property="og:description" content="Confirms command injection, path traversal and SSRF in MCP servers by out-of-band side effect, not response text.">
+<meta property="og:image" content="https://itzzdev09.github.io/mcp-fuzzer/preview.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23b1261c'/><path d='M16 4l10 4v6c0 6-4 11-10 14C10 25 6 20 6 14V8z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="font.css">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="wrap top">
+  <a class="name" href="./">
+    <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3l11 4v7c0 7-4.5 12.5-11 15.5C9.5 26.5 5 21 5 14V7z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>
+    mcpfuzz
+  </a>
+  <nav aria-label="Main">
+    <a href="#how">How</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/itzzdev09/mcp-fuzzer">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap intro">
+    <span class="tagline ts-title">Detection-first fuzzing</span>
+    <h1 class="ts-title">A finding you can trust, because something actually happened.</h1>
+    <p class="lede">mcpfuzz fuzzes <a href="https://modelcontextprotocol.io">Model Context Protocol</a> servers and reports a bug only when a real side effect fires — a file it planted gets read, a command it injected writes a marker, a listener it owns gets pinged. No side effect, no finding.</p>
+    <div class="cta">
+      <a class="btn main" href="#lab">See a real run</a>
+      <a class="btn" href="#install">Install</a>
+    </div>
+  </div>
+
+  <!-- THE LAB: an interactive playback of a real recorded run -->
+  <section id="lab" style="padding-top: 1rem;">
+    <div class="wrap">
+      <div class="lab" id="lab">
+        <div class="lab-bar">
+          <span class="cmd mono">$ mcpfuzz -- python <b>examples/vulnerable_server.py</b></span>
+          <button type="button" class="btn main push" id="run">Fuzz the server</button>
+          <button type="button" class="btn" id="reset" hidden>Reset</button>
+        </div>
+        <p class="status wrap" id="status" style="padding: .7rem 1rem 0;">A deliberately vulnerable server with four tools. Press <b>Fuzz the server</b> to watch each probe confirm a bug by its side effect.</p>
+        <div class="tools" id="tools"></div>
+        <p class="note">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex:none;margin-top:2px"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor"/><path d="M8 7v4M8 4.5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span>Recorded from an actual run against the bundled example. Payloads and evidence are real; volatile paths and tokens are shown as <code>&lt;jail&gt;</code> / <code>&lt;token&gt;</code>. The page cannot run the fuzzer live — it needs a subprocess, a network listener and Docker.</span>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- WHY: the contrast -->
+  <section id="why" style="padding-top: 1rem;">
+    <div class="wrap">
+      <h2 class="ts-title">Most scanners grep the reply. That is the problem.</h2>
+      <p>Deciding a server is vulnerable from its response text is wrong in both directions. mcpfuzz never reads the reply to decide — it watches for the effect.</p>
+      <div class="cols">
+        <div class="card bad">
+          <h3><span class="tag">Response-grep</span></h3>
+          <p><b>False positive:</b> a tool that simply echoes your input back — <code>"you said: ; rm -rf /"</code> — looks exploited. Nothing ran.</p>
+          <p><b>False negative:</b> a blind injection writes a file and returns <code>"ok"</code>. The grep sees nothing and clears a server that is wide open.</p>
+        </div>
+        <div class="card good">
+          <h3><span class="tag">Out-of-band detection</span></h3>
+          <p>mcpfuzz injects a payload that, <em>if</em> it executes, touches something only mcpfuzz can see: a marker file, a planted canary, a private listener.</p>
+          <p>The echo proves nothing, so it is ignored. The blind write trips the probe. Every finding is a reproducible repro, not a guess.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW -->
+  <section id="how">
+    <div class="wrap">
+      <h2 class="ts-title">How a run works</h2>
+      <div class="steps">
+        <div class="step"><h3>Jail</h3><p>The server launches in a throwaway directory with one <code>workspace/</code> it may touch. Canaries live outside it. Add <code>--sandbox</code> for a hardened container boundary.</p></div>
+        <div class="step"><h3>Build inputs</h3><p>Each tool's JSON Schema builds a valid baseline call, then a payload is spliced into every string field — nested objects and array items included — so it reaches the real code path.</p></div>
+        <div class="step"><h3>Probe</h3><p>Filesystem, process and network probes hand over the exact canary, marker or URL to inject, then answer one question: did the side effect fire?</p></div>
+        <div class="step"><h3>Report</h3><p>One confirmed repro per vulnerable field, as Markdown, JSON, or SARIF for GitHub code scanning. Exit 1 on findings, 0 when clean, 2 when it could not run.</p></div>
+      </div>
+
+      <h2 class="ts-title" style="margin-top:3rem">Four side effects, four probes</h2>
+      <table class="matrix">
+        <thead><tr><th>Bug class</th><th>Confirmed when</th></tr></thead>
+        <tbody>
+          <tr><td>Command injection</td><td class="sig">the injected command writes a uniquely-named <b>marker file</b> that then exists</td></tr>
+          <tr><td>Path traversal (read)</td><td class="sig">a <b>canary secret</b> planted outside the allowed folder comes back in the output</td></tr>
+          <tr><td>Path traversal (write)</td><td class="sig">the server writes a file <b>outside the allowed workspace</b></td></tr>
+          <tr><td>SSRF / outbound</td><td class="sig">the server connects to a <b>local listener</b> mcpfuzz owns, carrying a one-time token</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- RUN ANYWHERE -->
+  <section id="transports" style="padding-top:1rem">
+    <div class="wrap">
+      <h2 class="ts-title">stdio, HTTP, or a hardened sandbox</h2>
+      <div class="two">
+        <div class="block">
+          <h3>Drive any transport</h3>
+          <p>A local subprocess over stdio, or a Streamable-HTTP endpoint. HTTP targets must be loopback or private unless you pass <code>--allow-remote</code>.</p>
+          <pre class="mono"># stdio
+mcpfuzz -- python server.py
+
+# streamable HTTP
+mcpfuzz --url http://127.0.0.1:9077/mcp</pre>
+        </div>
+        <div class="block">
+          <h3>Contain a hostile server</h3>
+          <p>Run a stdio server inside Docker with the jail bind-mounted in: <code>--cap-drop ALL</code>, read-only root, no-new-privileges, pid/memory/cpu caps. A real escape still trips a probe.</p>
+          <pre class="mono">docker build -t mcpfuzz-sandbox:latest .
+
+mcpfuzz --sandbox \
+  --mount "$PWD/examples:/app" \
+  -- python /app/vulnerable_server.py</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALL -->
+  <section id="install">
+    <div class="wrap">
+      <h2 class="ts-title">Install &amp; wire into CI</h2>
+      <div class="two">
+        <div class="block">
+          <h3>Install</h3>
+          <p>Python 3.11+, standard library only — no runtime dependencies.</p>
+          <pre class="mono">pip install \
+  git+https://github.com/itzzdev09/mcp-fuzzer@v0.1.0</pre>
+          <p>Then point it at the bundled targets:</p>
+          <pre class="mono">mcpfuzz --list-tools -- \
+  python examples/vulnerable_server.py</pre>
+        </div>
+        <div class="block">
+          <h3>GitHub Action → code scanning</h3>
+          <p>Fuzz on every push and upload SARIF. Use <code>url:</code> instead of <code>server-command:</code> for HTTP.</p>
+          <pre class="mono">- uses: itzzdev09/mcp-fuzzer@v0.1.0
+  with:
+    server-command: "python server.py"
+    sandbox: "true"
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with:
+    sarif_file: mcpfuzz.sarif</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESPONSIBLE -->
+  <section id="use" style="padding-top:1rem">
+    <div class="wrap">
+      <h2 class="ts-title">Use it responsibly</h2>
+      <ul class="plain">
+        <li><b>Only fuzz servers you run</b> — ones you install from public source, or your own. <code>--url</code> refuses a non-local address unless you override it.</li>
+        <li><b>Verify by hand</b> before reporting. A probe hit is strong evidence, not a filed CVE.</li>
+        <li><b>Disclose privately</b> — via the repo's <code>SECURITY.md</code> or a GitHub advisory; publish after a fix ships or 90 days pass.</li>
+        <li><b>Scope is the four side effects above.</b> A bug with no observable effect — pure logic flaws, auth bypass with no resource access — is out of scope.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>mcpfuzz <span id="ver" class="mono"></span> · Apache-2.0</span>
+    <a href="https://github.com/itzzdev09/mcp-fuzzer">Source</a>
+    <a href="https://modelcontextprotocol.io">About MCP</a>
+  </div>
+</footer>
+</body>
+</html>
