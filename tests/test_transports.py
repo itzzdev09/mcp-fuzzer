@@ -1,7 +1,8 @@
 import pytest
 
 from mcpfuzz.cli import parse_header
-from mcpfuzz.transports import HttpTransport, TransportError
+from mcpfuzz import transports
+from mcpfuzz.transports import HttpTransport, TransportError, on_this_machine
 
 
 def test_parse_header():
@@ -29,6 +30,23 @@ def test_http_refuses_non_local_by_default(url):
 
 def test_http_allow_remote_override():
     HttpTransport("http://example.com/mcp", allow_remote=True)  # must not raise
+
+
+@pytest.mark.parametrize("url,expected", [
+    ("http://127.0.0.1:9000/mcp", True), ("http://localhost:8080/", True),
+    ("http://[::1]:9000/", True),
+    ("http://192.0.2.10/mcp", False),   # documentation range, never assigned
+    ("http://8.8.8.8/mcp", False),
+    ("http://nope.invalid/mcp", False), ("not a url", False),
+])
+def test_on_this_machine(url, expected):
+    assert on_this_machine(url) is expected
+
+
+def test_on_this_machine_needs_every_address_to_be_local(monkeypatch):
+    ips = [transports.ipaddress.ip_address(a) for a in ("127.0.0.1", "192.0.2.10")]
+    monkeypatch.setattr(transports, "_addresses", lambda host: ips)
+    assert on_this_machine("http://mixed.test/mcp") is False
 
 
 def test_sse_and_json_bodies_are_decoded():

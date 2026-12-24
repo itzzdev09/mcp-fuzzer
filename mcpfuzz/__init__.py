@@ -8,4 +8,4 @@ finding. It drives stdio or Streamable-HTTP servers, and can run a stdio server
 inside a hardened Docker sandbox.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

@@ -17,13 +17,14 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import schema_gen
 from .client import HttpMCPClient, MCPClient, MCPClientError, StdioMCPClient, Tool
 from .payloads import BANKS, Payload
 from .probes import FilesystemProbe, Finding, Jail, NetworkProbe, ProcessProbe
 from .sandbox import SandboxConfig, wrap_command
-from .transports import TransportError
+from .transports import TransportError, on_this_machine
 
 
 @dataclass
@@ -105,7 +106,18 @@ class Fuzzer:
             raise FuzzError(str(e)) from e
 
     # -- run -------------------------------------------------------------
+    def _require_local_server(self) -> None:
+        """Every probe is local, so a server elsewhere could never set one off."""
+        http = self.config.http
+        if http and not on_this_machine(http.url):
+            raise FuzzError(
+                f"{urlsplit(http.url).hostname or http.url!r} is not this machine. "
+                "mcpfuzz proves bugs with local files and a local listener, so a "
+                "server elsewhere would look clean even if it is vulnerable. "
+                "Run mcpfuzz on the machine that hosts the server.")
+
     def run(self) -> list[Finding]:
+        self._require_local_server()
         tools = self.list_tools()
         if not tools:
             raise FuzzError("the server exposes no tools, so there is nothing to fuzz")

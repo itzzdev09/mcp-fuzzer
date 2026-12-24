@@ -11,19 +11,51 @@ MCP defines two transports:
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import queue
+import socket
 import subprocess
 import threading
 import time
 import urllib.error
 import urllib.request
 from typing import Any
+from urllib.parse import urlsplit
 
 
 class TransportError(RuntimeError):
     pass
+
+
+def _addresses(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    """Every address ``host`` stands for; empty when it does not resolve."""
+    if not host:  # some systems resolve "" to this machine
+        return []
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        return [ipaddress.ip_address(i[4][0].split("%")[0]) for i in infos]
+    except (OSError, ValueError):
+        return []
+
+
+def _is_own_address(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if ip.is_loopback:
+        return True
+    family = socket.AF_INET if ip.version == 4 else socket.AF_INET6
+    try:  # the OS only lets us bind an address that belongs to this machine
+        with socket.socket(family, socket.SOCK_STREAM) as s:
+            s.bind((str(ip), 0))
+        return True
+    except OSError:
+        return False
+
+
+def on_this_machine(url: str) -> bool:
+    """True when every address behind ``url`` belongs to this machine."""
+    ips = _addresses(urlsplit(url).hostname or "")
+    return bool(ips) and all(_is_own_address(ip) for ip in ips)
 
 
 class Transport:
@@ -148,28 +180,18 @@ class HttpTransport(Transport):
         self._guard_host()
 
     def _guard_host(self) -> None:
-        import ipaddress
-        import socket
-        from urllib.parse import urlsplit
-
-        host = urlsplit(self.url).hostname or ""
-        if self.allow_remote or host in ("localhost",):
+        if self.allow_remote or on_this_machine(self.url):
             return
-        try:  # a literal address (incl. IPv6 like ::1) needs no DNS
-            ip = ipaddress.ip_address(host)
-        except ValueError:
-            try:
-                ip = ipaddress.ip_address(socket.gethostbyname(host))
-            except (OSError, ValueError):
-                ip = None
-        if ip is None:
+        host = urlsplit(self.url).hostname or ""
+        ips = _addresses(host)
+        if not ips:
             raise TransportError(
-                f"refusing to fuzz {host!r}: cannot confirm it is a local server. "
-                "Only fuzz servers you run. Pass --allow-remote to override.")
-        if not (ip.is_loopback or ip.is_private):
+                f"refusing to contact {host!r}: cannot confirm it is a local server. "
+                "Pass --allow-remote if you own it.")
+        if not all(ip.is_private for ip in ips):
             raise TransportError(
-                f"refusing to fuzz a non-local address ({ip}). Only fuzz servers "
-                "you run. Pass --allow-remote if you own this endpoint.")
+                f"refusing to contact {host!r}: it is not a local or private "
+                "address. Pass --allow-remote if you own it.")
 
     def start(self) -> None:
         pass  # stateless until the first send

@@ -95,7 +95,7 @@ async function run() {
     await wait(reduce ? 0 : 450);
   }
 
-  statusEl.innerHTML = `Done. <b>${found} confirmed</b> of ${data.tools.length} tools, from ${data.total_payloads} payloads across four classes — each proven by a side effect, not by matching the reply.`;
+  statusEl.innerHTML = `Done. <b>${found} confirmed</b> of ${data.tools.length} tools, from ${data.total_payloads} payloads across four classes — each proven by a real side effect.`;
   runBtn.hidden = true;
   resetBtn.hidden = false;
   running = false;

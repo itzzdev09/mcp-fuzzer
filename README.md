@@ -37,7 +37,7 @@ Every finding comes with the exact `tools/call` request that reproduces it.
 To install it for your own servers:
 
 ```bash
-pip install git+https://github.com/itzzdev09/mcp-fuzzer@v0.1.0
+pip install git+https://github.com/itzzdev09/mcp-fuzzer@v0.1.1
 mcpfuzz -- <the command that starts your server>
 ```
 
@@ -86,9 +86,9 @@ mcpfuzz --url http://127.0.0.1:9077/mcp                       # Streamable HTTP 
 
 | Option | Meaning |
 |---|---|
-| `--url URL` | fuzz a Streamable HTTP server instead of starting a command |
+| `--url URL` | fuzz a Streamable HTTP server on this machine instead of starting a command |
 | `--header NAME:VALUE` | extra HTTP header, such as auth; repeatable |
-| `--allow-remote` | let `--url` use an address that is not local or private |
+| `--allow-remote` | with `--list-tools`, let `--url` use an address that is not local or private |
 | `--bug-class NAME` | `command_injection`, `path_traversal_read`, `path_traversal_write` or `ssrf`; repeatable |
 | `--format NAME` | `markdown` (default), `json` or `sarif` |
 | `--output PATH` | write the report to a file |
@@ -99,10 +99,13 @@ mcpfuzz --url http://127.0.0.1:9077/mcp                       # Streamable HTTP 
 
 Exit codes: `0` clean, `1` findings, `2` could not run.
 
-**HTTP servers must run on the same machine as mcpfuzz**, and not in a separate
-container. The marker files, planted secrets and listener are all local, so a
-server elsewhere cannot trigger them and would come back clean even if it is
-vulnerable.
+**HTTP servers must run on the same machine as mcpfuzz.** The marker files,
+planted secrets and listener are all local, so a server elsewhere could not
+trigger them and would look clean even if it is vulnerable. mcpfuzz stops with an
+error (exit code 2) when the address belongs to another machine.
+
+It cannot tell when a `localhost` port leads into a container or a tunnel. Do not
+trust a clean result there; run mcpfuzz next to the server instead.
 
 ## Sandbox
 
@@ -130,7 +133,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: itzzdev09/mcp-fuzzer@v0.1.0
+  - uses: itzzdev09/mcp-fuzzer@v0.1.1
     with:
       server-command: "python server.py"
   - uses: github/codeql-action/upload-sarif@v3
@@ -142,7 +145,7 @@ steps:
 | Input | Default | Meaning |
 |---|---|---|
 | `server-command` | none | command that starts a stdio server |
-| `url` | none | HTTP server to fuzz instead |
+| `url` | none | HTTP server on the runner to fuzz instead |
 | `format` | `sarif` | `markdown`, `json` or `sarif` |
 | `output` | `mcpfuzz.sarif` | where to write the report |
 | `bug-class` | all | limit to one kind of bug |

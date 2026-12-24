@@ -4,7 +4,8 @@ import time
 
 import pytest
 
-from mcpfuzz.runner import Fuzzer, HttpConfig, RunConfig
+from mcpfuzz.cli import main
+from mcpfuzz.runner import Fuzzer, FuzzError, HttpConfig, RunConfig
 
 serve = pytest.importorskip("examples.vulnerable_http_server").serve
 
@@ -33,3 +34,17 @@ def test_http_single_bug_class(http_server):
                          bug_classes=("ssrf",)))
     found = f.run()
     assert found and all(x.bug_class == "ssrf" for x in found)
+
+
+@pytest.mark.parametrize("allow_remote", [False, True])
+def test_fuzzing_another_machine_is_an_error_not_a_clean_run(allow_remote, monkeypatch):
+    f = Fuzzer(RunConfig(http=HttpConfig(url="http://192.0.2.10/mcp",
+                                         allow_remote=allow_remote)))
+    monkeypatch.setattr(f, "list_tools", lambda: pytest.fail("contacted the server"))
+    with pytest.raises(FuzzError, match="not this machine"):
+        f.run()
+
+
+def test_cli_exits_2_for_another_machine(capsys):
+    assert main(["--url", "http://192.0.2.10/mcp", "--allow-remote"]) == 2
+    assert "is not this machine" in capsys.readouterr().err

@@ -137,7 +137,7 @@ mcpfuzz --sandbox \
           <h3>Install</h3>
           <p>Python 3.11+, standard library only — no runtime dependencies.</p>
           <pre class="mono">pip install \
-  git+https://github.com/itzzdev09/mcp-fuzzer@v0.1.0</pre>
+  git+https://github.com/itzzdev09/mcp-fuzzer@v0.1.1</pre>
           <p>Then point it at the bundled targets:</p>
           <pre class="mono">mcpfuzz --list-tools -- \
   python examples/vulnerable_server.py</pre>
@@ -145,7 +145,7 @@ mcpfuzz --sandbox \
         <div class="block">
           <h3>GitHub Action → code scanning</h3>
           <p>Fuzz on every push and upload SARIF. Use <code>url:</code> instead of <code>server-command:</code> for HTTP.</p>
-          <pre class="mono">- uses: itzzdev09/mcp-fuzzer@v0.1.0
+          <pre class="mono">- uses: itzzdev09/mcp-fuzzer@v0.1.1
   with:
     server-command: "python server.py"
 - uses: github/codeql-action/upload-sarif@v3

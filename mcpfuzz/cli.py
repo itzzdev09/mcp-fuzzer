@@ -40,11 +40,13 @@ def _build_parser() -> argparse.ArgumentParser:
         epilog="exit codes: 0 clean, 1 findings, 2 could not run")
     p.add_argument("--version", action="version", version=f"mcpfuzz {__version__}")
     p.add_argument("--url", metavar="URL",
-                   help="fuzz a Streamable HTTP server instead of a stdio command")
+                   help="fuzz a Streamable HTTP server on this machine instead of a "
+                        "stdio command")
     p.add_argument("--header", action="append", metavar="NAME:VALUE", default=[],
                    help="extra HTTP header for --url (repeatable, e.g. auth)")
     p.add_argument("--allow-remote", action="store_true",
-                   help="permit --url to point at a non-local host (you must own it)")
+                   help="with --list-tools, permit a host that is not local or private "
+                        "(you must own it); fuzzing always needs a server on this machine")
     p.add_argument("--format", choices=("markdown", "json", "sarif"), default="markdown")
     p.add_argument("--timeout", type=float, default=10.0,
                    help="seconds to wait for a single tool call (default 10)")
