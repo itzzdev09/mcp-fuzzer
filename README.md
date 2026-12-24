@@ -1,160 +1,188 @@
 # mcpfuzz
 
-A **detection-first** fuzzer for [Model Context Protocol](https://modelcontextprotocol.io)
-servers. It confirms a bug only when it sees a real **out-of-band side effect** —
-never by matching the server's response text. Standard library only, no deps.
+[![tests](https://github.com/itzzdev09/mcp-fuzzer/actions/workflows/tests.yml/badge.svg)](https://github.com/itzzdev09/mcp-fuzzer/actions/workflows/tests.yml)
 
-**[See how it works](https://itzzdev09.github.io/mcp-fuzzer/)** — an interactive walkthrough of a real run.
+**A fuzzer for [Model Context Protocol](https://modelcontextprotocol.io) (MCP)
+servers that reports a bug only when it can prove it.** It attacks each tool, then
+checks whether something really happened: a file was written, a planted secret was
+read, a connection was made. Python 3.11+, no dependencies.
 
-## Why detection-first
+**[See a recorded run](https://itzzdev09.github.io/mcp-fuzzer/)** played back in
+your browser.
 
-Most MCP scanners decide a server is vulnerable by grepping its *reply*. That
-gives false positives (a tool that echoes your payload back looks "vulnerable")
-and false negatives (a blind injection returns nothing). mcpfuzz reports a
-finding only when a side effect it controls actually fires:
+![mcpfuzz showing two confirmed bugs with the payload and evidence for each](docs/results.png)
 
-| Bug class | Confirmed when |
-|---|---|
-| Command injection | the injected command writes a uniquely-named **marker file** that then exists |
-| Path traversal (read) | a **canary secret** planted outside the allowed folder comes back in the output |
-| Path traversal (write) | the server writes a file **outside the allowed workspace** |
-| SSRF / outbound | the server connects to a **local listener** mcpfuzz owns, carrying a one-time token |
+## Quick start
 
-No side effect, no finding. That is the whole point — the false-positive rate
-is near zero, so a finding is a real repro, not a guess.
+```bash
+git clone https://github.com/itzzdev09/mcp-fuzzer && cd mcp-fuzzer
+pip install .
+mcpfuzz -- python examples/vulnerable_server.py
+```
 
-## How it works
+That fuzzes a bundled server that is broken on purpose, and finds one bug of each
+kind:
 
-1. **Jail** — a stdio server is launched in a throwaway directory with one
-   `workspace/` folder it is meant to touch; canaries live outside it. Pair it
-   with `--sandbox` for a hardened container boundary.
-2. **Schema-driven inputs** — each tool's JSON Schema builds a *valid* baseline
-   argument set, then a payload is spliced into each string field (nested
-   objects and array items included) so calls reach the vulnerable code instead
-   of bouncing off validation.
-3. **Probes** — filesystem, process and network probes hand the runner the exact
-   canary / marker / URL to inject, then answer one question: did it fire?
-4. **Report** — Markdown repro, JSON, or SARIF for GitHub code scanning. One
-   confirmed repro per vulnerable field (`--deep` reports every firing payload).
+```text
+**4 confirmed:** 1 command injection, 1 path traversal write, 1 path traversal read, 1 ssrf.
 
-## Install
+## 1. command_injection in `run_command` (CVSS ~9.8)
+
+- **Field:** `command`
+- **Evidence:** injected command executed (marker created at .../CMDI_43864a38....marker)
+```
+
+Every finding comes with the exact `tools/call` request that reproduces it.
+
+To install it for your own servers:
 
 ```bash
 pip install git+https://github.com/itzzdev09/mcp-fuzzer@v0.1.0
+mcpfuzz -- <the command that starts your server>
 ```
 
-Python 3.11+.
+> It sends real attack payloads. Only fuzz servers you own or installed yourself,
+> and use the [sandbox](#sandbox) for code you do not trust.
 
-## Use it
+## What it finds
+
+| Bug | Confirmed when |
+|---|---|
+| Command injection | the injected command creates a uniquely named **marker file** |
+| Path traversal (read) | a **secret planted** outside the allowed folder comes back |
+| Path traversal (write) | the server creates a file **outside the allowed folder** |
+| SSRF | the server connects to a **listener** mcpfuzz runs, with a one-time token |
+
+## Why it works this way
+
+Scanners that search a server's reply for signs of an attack go wrong in both
+directions. A tool that echoes your input looks hacked when nothing ran. A blind
+injection that replies "ok" looks safe.
+
+mcpfuzz checks the effect instead. Only the path traversal read check looks at the
+reply, and it looks for the contents of the planted file, so echoing the request
+back does not trigger it.
+
+## How it works
+
+1. **Set up.** The server starts in a throwaway directory with one `workspace/`
+   folder it is meant to use. Secrets are planted outside that folder.
+2. **Build valid calls.** Each tool's JSON Schema is used to build arguments it
+   will accept. A payload then goes into each string field, including nested
+   objects and lists.
+3. **Watch.** After each call, mcpfuzz checks for the marker file, the secret, the
+   stray file or the connection.
+4. **Report.** You get one finding per vulnerable field, worst first, as Markdown,
+   JSON or SARIF.
+
+## Usage
 
 ```bash
-# list a server's tools
-mcpfuzz --list-tools -- python examples/vulnerable_server.py
-
-# full run against a stdio server, markdown report
-mcpfuzz -- python examples/vulnerable_server.py
-
-# a Streamable HTTP server
-mcpfuzz --url http://127.0.0.1:9077/mcp
-
-# one bug class, SARIF for CI
-mcpfuzz --bug-class command_injection --format sarif -- <server launch cmd>
+mcpfuzz --list-tools -- python server.py                      # just list the tools
+mcpfuzz --bug-class command_injection -- python server.py     # one kind of bug
+mcpfuzz --format sarif --output mcpfuzz.sarif -- python server.py
+mcpfuzz --url http://127.0.0.1:9077/mcp                       # Streamable HTTP server
 ```
 
-Everything after `--` is the command that launches a stdio server; `--url`
-fuzzes an HTTP one instead. Exit code is `1` on findings, `0` when clean, `2`
-when the run could not start — so it drops into CI. `--output PATH` writes the
-report to a file.
+| Option | Meaning |
+|---|---|
+| `--url URL` | fuzz a Streamable HTTP server instead of starting a command |
+| `--header NAME:VALUE` | extra HTTP header, such as auth; repeatable |
+| `--allow-remote` | let `--url` use an address that is not local or private |
+| `--bug-class NAME` | `command_injection`, `path_traversal_read`, `path_traversal_write` or `ssrf`; repeatable |
+| `--format NAME` | `markdown` (default), `json` or `sarif` |
+| `--output PATH` | write the report to a file |
+| `--timeout SECONDS` | limit for one tool call (default 10) |
+| `--startup-timeout SECONDS` | limit for the server to start (default 30, or 3 × `--timeout` if longer) |
+| `--max-payloads N` | fewer payloads per bug, for a quick check |
+| `--deep` | report every payload that worked, not one per field |
 
-HTTP targets must resolve to a loopback or private address unless you pass
-`--allow-remote` (only fuzz servers you run). Add auth with `--header`:
+Exit codes: `0` clean, `1` findings, `2` could not run.
 
-```bash
-mcpfuzz --url http://10.0.0.5/mcp --header "Authorization: Bearer $TOKEN"
-```
+**HTTP servers must run on the same machine as mcpfuzz**, and not in a separate
+container. The marker files, planted secrets and listener are all local, so a
+server elsewhere cannot trigger them and would come back clean even if it is
+vulnerable.
 
-## Docker sandbox
+## Sandbox
 
-Without a sandbox the jail is a temp directory only; a server that escapes it
-writes to your real filesystem. `--sandbox` launches the stdio server inside a
-hardened container with the jail bind-mounted in, so the probes still observe
-canaries while a real escape stays contained:
+By default the server runs directly on your machine, so a successful attack
+touches your real files. `--sandbox` runs a stdio server inside Docker instead:
 
 ```bash
 docker build -t mcpfuzz-sandbox:latest .
-
-mcpfuzz --sandbox --mount "$PWD/examples:/app" \
-  -- python /app/vulnerable_server.py
+mcpfuzz --sandbox --mount "$PWD/examples:/app" -- python /app/vulnerable_server.py
 ```
 
-Container hardening: `--cap-drop ALL`, `--read-only` root fs (+ a small `/tmp`
-tmpfs), `--security-opt no-new-privileges`, `--pids-limit`, `--memory`,
-`--cpus`, and an unprivileged user. The container keeps a network so the SSRF
-probe (on the host) is reachable at `host.docker.internal` — a real outbound
-escape still shows up as a probe hit. A cold container is slow to answer the
-first request, so the handshake has its own `--startup-timeout` (default 30s,
-or 90s in the sample workflow). `--sandbox` needs a running Docker daemon.
+The container has no Linux capabilities, a read-only filesystem, an unprivileged
+user, and limits on processes, memory and CPU. Your code is mounted read-only.
 
-## GitHub Action
+It does keep network access, because the SSRF check needs to reach mcpfuzz on the
+host. The sandbox protects your files; it does not stop a hostile server from
+going online.
+
+## Run it in CI
 
 ```yaml
-- uses: itzzdev09/mcp-fuzzer@v0.1.0
-  with:
-    # without sandbox, no mount is needed:
-    server-command: "python server.py"
-- uses: github/codeql-action/upload-sarif@v3
-  if: always()
-  with:
-    sarif_file: mcpfuzz.sarif
+permissions:
+  contents: read
+  security-events: write
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: itzzdev09/mcp-fuzzer@v0.1.0
+    with:
+      server-command: "python server.py"
+  - uses: github/codeql-action/upload-sarif@v3
+    if: always()
+    with:
+      sarif_file: mcpfuzz.sarif
 ```
 
-With `sandbox: "true"`, the server runs in the container, so mount its code in
-and point at the container path:
+| Input | Default | Meaning |
+|---|---|---|
+| `server-command` | none | command that starts a stdio server |
+| `url` | none | HTTP server to fuzz instead |
+| `format` | `sarif` | `markdown`, `json` or `sarif` |
+| `output` | `mcpfuzz.sarif` | where to write the report |
+| `bug-class` | all | limit to one kind of bug |
+| `fail-on-findings` | `true` | fail the step when a bug is confirmed |
+| `timeout` | `10` | seconds for one tool call |
+| `startup-timeout` | `60` | seconds for the server to start |
+| `sandbox`, `image`, `mount` | off | run in Docker; see the note below |
+| `python-version` | `3.12` | Python to run mcpfuzz with |
 
-```yaml
-- uses: itzzdev09/mcp-fuzzer@v0.1.0
-  with:
-    server-command: "python /src/server.py"
-    sandbox: "true"
-    mount: "${{ github.workspace }}:/src"
-```
-
-Use `url:` instead of `server-command:` for an HTTP server. A ready-to-run
-workflow that fuzzes the bundled example and uploads results to code scanning
-is in [`.github/workflows/mcpfuzz.yml`](.github/workflows/mcpfuzz.yml).
-
-## Try it
-
-`examples/vulnerable_server.py` (stdio) and `examples/vulnerable_http_server.py`
-(HTTP) are deliberately broken servers — command injection, path traversal and
-SSRF. A full run surfaces one finding per bug.
-
-## Responsible use
-
-- Only fuzz servers you install yourself from public source, or that you own.
-  **Never** point it at a hosted endpoint you do not control; `--url` refuses a
-  non-local address unless you pass `--allow-remote`.
-- Verify every finding by hand before reporting.
-- Report privately via the repo's `SECURITY.md` or a GitHub private advisory;
-  publish only after a fix ships or 90 days pass.
+**Known problem:** `sandbox: "true"` does not work on GitHub-hosted runners yet.
+The container starts, but the server's first reply never arrives and the step
+times out. The sandbox works locally with Docker Desktop on Windows. A hosted
+runner is thrown away after each job, so the default is reasonable there, but do
+not give that job secrets when you fuzz code you do not trust.
 
 ## Limits
 
-- Detection covers the four side effects above. A bug with no observable side
-  effect (pure logic flaws, auth bypass with no resource access) is out of scope.
-- Inputs are schema-driven. A tool with no schema is fuzzed on a few
-  conventional field names (`path`, `command`, `url`, …).
-- It drives one server process; it does not model multi-step tool chains.
+- It finds the four bugs above and nothing else. Logic flaws and missing auth
+  checks leave no side effect to watch for.
+- It cannot tell intent. A tool that is meant to run any command or fetch any URL
+  will be reported; you decide whether that is a bug.
+- It tests one tool call at a time, not chains of calls.
+- A tool without a schema is tried with a few common field names, such as `path`,
+  `command` and `url`.
+- A clean run means these payloads did not work. It is not proof of safety.
+
+## Responsible use
+
+- Only fuzz servers you own, or that you installed yourself from public source.
+  **Never** point it at someone else's hosted server.
+- Check every finding by hand before you report it.
+- Report privately, through the project's `SECURITY.md` or a GitHub private
+  advisory. Publish after a fix ships or 90 days pass.
 
 ## Roadmap
 
-- [x] Container sandbox (Docker) with a bind-mounted jail and runtime hardening
-- [x] GitHub Action + sample workflow (SARIF → code scanning)
-- [x] Streamable-HTTP transport (in addition to stdio)
-- [x] Nested-object / array-item input injection
-- [ ] Syscall tracing (seccomp/eBPF) inside the sandbox for a harder jail
-- [ ] Coverage-guided input generation
-- [ ] Origin-header / auth checks for the HTTP transport
+- [ ] Fix the sandbox on GitHub-hosted runners
+- [ ] Syscall tracing inside the sandbox
+- [ ] Coverage-guided inputs
+- [ ] Origin header and auth checks for HTTP servers
 
 ## Development
 
@@ -163,4 +191,15 @@ pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-Apache-2.0.
+[`examples/`](examples/) has two servers that are vulnerable on purpose, one stdio
+and one HTTP. Do not expose them to a network.
+
+## Related
+
+[cryptomod](https://github.com/itzzdev09/crypto-codemod) finds crypto a quantum
+computer will break. [modellock](https://github.com/itzzdev09/model-lockfile) pins
+and scans Hugging Face models.
+
+## License
+
+[Apache-2.0](LICENSE)

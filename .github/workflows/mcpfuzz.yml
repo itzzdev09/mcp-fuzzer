@@ -17,9 +17,8 @@ jobs:
       - uses: actions/checkout@v4
 
       # Fuzz the bundled vulnerable example on the runner. It is our own trusted
-      # code, so no sandbox is needed here. For an untrusted third-party server,
-      # add sandbox: "true" and mount its code in (see the README); the host jail
-      # alone still catches naive escapes.
+      # code, so no sandbox is needed here. The sandbox does not work on
+      # GitHub-hosted runners yet (see the README).
       - name: Run mcpfuzz
         uses: ./
         with:

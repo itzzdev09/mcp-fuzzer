@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mcpfuzz: detection-first fuzzing for MCP servers</title>
-<meta name="description" content="A fuzzer for Model Context Protocol servers that confirms a bug only when a real side effect fires — not by matching response text. Walk through a recorded run.">
+<meta name="description" content="A fuzzer for Model Context Protocol servers that confirms a bug only when a real side effect proves it. Walk through a recorded run.">
 <meta property="og:title" content="mcpfuzz">
-<meta property="og:description" content="Confirms command injection, path traversal and SSRF in MCP servers by out-of-band side effect, not response text.">
+<meta property="og:description" content="Confirms command injection, path traversal and SSRF in MCP servers only when a real side effect proves it.">
 <meta property="og:image" content="https://itzzdev09.github.io/mcp-fuzzer/preview.png">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23b1261c'/><path d='M16 4l10 4v6c0 6-4 11-10 14C10 25 6 20 6 14V8z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/></svg>">
@@ -61,7 +61,7 @@
   <section id="why" style="padding-top: 1rem;">
     <div class="wrap">
       <h2 class="ts-title">Most scanners grep the reply. That is the problem.</h2>
-      <p>Deciding a server is vulnerable from its response text is wrong in both directions. mcpfuzz never reads the reply to decide — it watches for the effect.</p>
+      <p>Deciding a server is vulnerable from its response text is wrong in both directions. mcpfuzz watches for the effect instead. Only the file-read check looks at the reply, and it looks for a planted secret, not for your payload.</p>
       <div class="cols">
         <div class="card bad">
           <h3><span class="tag">Response-grep</span></h3>
@@ -108,7 +108,7 @@
       <div class="two">
         <div class="block">
           <h3>Drive any transport</h3>
-          <p>A local subprocess over stdio, or a Streamable-HTTP endpoint. HTTP targets must be loopback or private unless you pass <code>--allow-remote</code>.</p>
+          <p>A local subprocess over stdio, or a Streamable-HTTP endpoint. An HTTP server must run on the same machine, because the marker files and listener are local.</p>
           <pre class="mono"># stdio
 mcpfuzz -- python server.py
 
@@ -148,7 +148,6 @@ mcpfuzz --sandbox \
           <pre class="mono">- uses: itzzdev09/mcp-fuzzer@v0.1.0
   with:
     server-command: "python server.py"
-    sandbox: "true"
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
   with:

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mcpfuzz"
 version = "0.1.0"
-description = "Detection-first fuzzer for MCP servers: confirms command injection, path traversal and SSRF by out-of-band side effects, not response text."
+description = "Fuzzer for MCP servers. Reports command injection, path traversal and SSRF only when a real side effect proves it."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
