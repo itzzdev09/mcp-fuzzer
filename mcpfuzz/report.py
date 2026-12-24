@@ -88,14 +88,25 @@ def as_sarif(findings: list[Finding]) -> str:
             {"id": f.bug_class, "name": f.bug_class,
              "shortDescription": {"text": f.bug_class.replace("_", " ")}},
         )
+        # GitHub code scanning requires a physical location, so synthesize a
+        # stable per-tool/field path (the bug is in a running server, not a
+        # source line). The logical location keeps the tool.field grouping.
+        uri = f"mcpfuzz/{f.tool}/{f.field}"
         results.append(
             {
                 "ruleId": f.bug_class,
                 "level": level,
                 "message": {"text": f"{f.evidence} (tool `{f.tool}`, field `{f.field}`)"},
                 "locations": [
-                    {"logicalLocations": [{"fullyQualifiedName": f"{f.tool}.{f.field}"}]}
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": uri},
+                            "region": {"startLine": 1},
+                        },
+                        "logicalLocations": [{"fullyQualifiedName": f"{f.tool}.{f.field}"}],
+                    }
                 ],
+                "partialFingerprints": {"mcpfuzz/v1": f"{f.bug_class}:{f.tool}:{f.field}"},
             }
         )
     sarif = {
