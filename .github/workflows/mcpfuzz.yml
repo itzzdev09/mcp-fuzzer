@@ -16,19 +16,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Fuzz the bundled vulnerable example inside the sandbox. The repo is
-      # bind-mounted read-only at /src so the server script exists in the
-      # container; markers/canaries land in the jail the probes watch. For your
-      # own server, set server-command (and mount its code), or use url: for HTTP.
+      # Fuzz the bundled vulnerable example on the runner. It is our own trusted
+      # code, so no sandbox is needed here. For an untrusted third-party server,
+      # add sandbox: "true" and mount its code in (see the README); the host jail
+      # alone still catches naive escapes.
       - name: Run mcpfuzz
         uses: ./
         with:
-          server-command: "python /src/examples/vulnerable_server.py"
-          mount: "${{ github.workspace }}:/src"
+          server-command: "python examples/vulnerable_server.py"
           format: sarif
           output: mcpfuzz.sarif
-          sandbox: "true"
-          startup-timeout: "90"
           fail-on-findings: "false"   # the example is intentionally vulnerable
 
       - name: Upload SARIF

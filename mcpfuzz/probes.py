@@ -40,6 +40,17 @@ class Jail:
         root = Path(tempfile.mkdtemp(prefix="mcpfuzz_jail_"))
         allowed = root / "workspace"
         allowed.mkdir()
+        if container_root is not None:
+            # In the sandbox the container may run as a different uid than the
+            # host user that created this dir (mkdtemp makes it 0700). Open the
+            # jail so the container can chdir into the workspace and drop
+            # markers; the host still owns and inspects the files.
+            import os as _os
+            for d in (root, allowed):
+                try:
+                    _os.chmod(d, 0o777)
+                except OSError:
+                    pass
         return cls(root=root, allowed=allowed, container_root=container_root)
 
     def container_path(self, host_path: Path) -> str:
