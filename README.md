@@ -100,12 +100,23 @@ or 90s in the sample workflow). `--sandbox` needs a running Docker daemon.
 ```yaml
 - uses: itzzdev09/mcp-fuzzer@v0.1.0
   with:
+    # without sandbox, no mount is needed:
     server-command: "python server.py"
-    sandbox: "true"
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
   with:
     sarif_file: mcpfuzz.sarif
+```
+
+With `sandbox: "true"`, the server runs in the container, so mount its code in
+and point at the container path:
+
+```yaml
+- uses: itzzdev09/mcp-fuzzer@v0.1.0
+  with:
+    server-command: "python /src/server.py"
+    sandbox: "true"
+    mount: "${{ github.workspace }}:/src"
 ```
 
 Use `url:` instead of `server-command:` for an HTTP server. A ready-to-run

@@ -41,6 +41,10 @@ inputs:
     description: "Sandbox image tag (built from this action's Dockerfile)."
     required: false
     default: "mcpfuzz-sandbox:latest"
+  mount:
+    description: "Read-only bind mount(s) for --sandbox, HOST:CONTAINER, one per line."
+    required: false
+    default: ""
   python-version:
     description: "Python used to run mcpfuzz itself."
     required: false
@@ -91,12 +95,18 @@ runs:
         STARTUP_TIMEOUT: ${{ inputs.startup-timeout }}
         SANDBOX: ${{ inputs.sandbox }}
         IMAGE: ${{ inputs.image }}
+        MOUNT: ${{ inputs.mount }}
         FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
       run: |
         args=(--format "$FORMAT" --output "$OUTPUT"
               --timeout "$TIMEOUT" --startup-timeout "$STARTUP_TIMEOUT")
         [ -n "$BUG_CLASS" ] && args+=(--bug-class "$BUG_CLASS")
-        [ "$SANDBOX" = "true" ] && args+=(--sandbox --image "$IMAGE")
+        if [ "$SANDBOX" = "true" ]; then
+          args+=(--sandbox --image "$IMAGE")
+          while IFS= read -r m; do
+            [ -n "$m" ] && args+=(--mount "$m")
+          done <<< "$MOUNT"
+        fi
 
         set +e
         if [ -n "$URL" ]; then
